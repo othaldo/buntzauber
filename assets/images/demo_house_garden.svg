@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320">
+  <path id="sky" data-buntzauber="region" d="M20 20 H380 V185 H20 Z" />
+  <path id="sun" data-buntzauber="region" d="M318 44 C340 44 358 62 358 84 C358 106 340 124 318 124 C296 124 278 106 278 84 C278 62 296 44 318 44 Z" />
+  <path id="grass" data-buntzauber="region" d="M20 185 H380 V300 H20 Z" />
+  <path id="house" data-buntzauber="region" d="M122 146 H278 V272 H122 Z" />
+  <path id="roof" data-buntzauber="region" d="M100 152 L200 82 L300 152 Z" />
+  <path id="door" data-buntzauber="region" d="M182 204 H218 V272 H182 Z" />
+  <path id="window_left" data-buntzauber="region" d="M140 174 H176 V210 H140 Z" />
+  <path id="window_right" data-buntzauber="region" d="M224 174 H260 V210 H224 Z" />
+
+  <path data-buntzauber="outline" d="M20 20 H380 V185 H20 Z" />
+  <path data-buntzauber="outline" d="M318 44 C340 44 358 62 358 84 C358 106 340 124 318 124 C296 124 278 106 278 84 C278 62 296 44 318 44 Z" />
+  <path data-buntzauber="outline" d="M20 185 H380 V300 H20 Z" />
+  <path data-buntzauber="outline" d="M122 146 H278 V272 H122 Z" />
+  <path data-buntzauber="outline" d="M100 152 L200 82 L300 152 Z" />
+  <path data-buntzauber="outline" d="M182 204 H218 V272 H182 Z" />
+  <path data-buntzauber="outline" d="M140 174 H176 V210 H140 Z" />
+  <path data-buntzauber="outline" d="M224 174 H260 V210 H224 Z" />
+  <path data-buntzauber="outline" d="M158 174 V210" />
+  <path data-buntzauber="outline" d="M140 192 H176" />
+  <path data-buntzauber="outline" d="M242 174 V210" />
+  <path data-buntzauber="outline" d="M224 192 H260" />
+</svg>
