@@ -296,7 +296,7 @@ Dabei gilt:
 
 Zusätzlich gibt es jetzt eine kleine lokale Import-Oberfläche neben der eigentlichen App.
 
-Start:
+Schnellstart vom Repo-Root aus:
 
 ```bash
 dart run tool/import_ui_server.dart
@@ -307,6 +307,13 @@ Dann im Browser öffnen:
 ```text
 http://127.0.0.1:8787
 ```
+
+Kurzablauf:
+
+1. PNGs nach `assets/import/` legen
+2. `dart run tool/import_ui_server.dart` starten
+3. `http://127.0.0.1:8787` öffnen
+4. Bilder auswählen, `scale-factor` setzen, importieren
 
 Die Import-UI:
 
