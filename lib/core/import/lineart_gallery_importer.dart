@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:buntzauber/core/import/lineart_to_svg_converter.dart';
+import 'package:image/image.dart' as img;
 
 class LineArtGalleryImportRequest {
   const LineArtGalleryImportRequest({
@@ -12,6 +14,7 @@ class LineArtGalleryImportRequest {
     required this.outputOverlayPath,
     required this.manifestPath,
     required this.converterConfig,
+    this.scaleFactor = 1.0,
   });
 
   final String inputPath;
@@ -21,6 +24,7 @@ class LineArtGalleryImportRequest {
   final String outputOverlayPath;
   final String manifestPath;
   final LineArtToSvgConfig converterConfig;
+  final double scaleFactor;
 }
 
 class LineArtGalleryImportResult {
@@ -44,6 +48,10 @@ class LineArtGalleryImportResult {
 Future<LineArtGalleryImportResult> importLineArtPngIntoGallery(
   LineArtGalleryImportRequest request,
 ) async {
+  if (request.scaleFactor <= 0) {
+    throw const FormatException('Scale factor must be greater than 0.');
+  }
+
   final inputFile = File(request.inputPath);
   if (!await inputFile.exists()) {
     throw FileSystemException('Input file not found', request.inputPath);
@@ -60,8 +68,9 @@ Future<LineArtGalleryImportResult> importLineArtPngIntoGallery(
   }
 
   final bytes = await inputFile.readAsBytes();
+  final processedBytes = _scaleImageBytes(bytes, scaleFactor: request.scaleFactor);
   final result = convertLineArtPng(
-    bytes,
+    processedBytes,
     config: request.converterConfig,
   );
 
@@ -70,7 +79,7 @@ Future<LineArtGalleryImportResult> importLineArtPngIntoGallery(
   await outputFile.writeAsString(result.svg);
 
   final overlayBytes = createTransparentLineArtOverlayPng(
-    bytes,
+    processedBytes,
     alphaThreshold: request.converterConfig.alphaThreshold,
     threshold: request.converterConfig.threshold,
     autoCropToInk: request.converterConfig.autoCropToInk,
@@ -96,6 +105,32 @@ Future<LineArtGalleryImportResult> importLineArtPngIntoGallery(
     replacedExistingEntry: manifestResult.replaced,
     manifestId: manifestResult.effectiveId,
   );
+}
+
+Uint8List _scaleImageBytes(
+  Uint8List bytes, {
+  required double scaleFactor,
+}) {
+  if (scaleFactor == 1.0) {
+    return bytes;
+  }
+
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) {
+    throw const FormatException('Could not decode input image.');
+  }
+
+  final int targetWidth =
+      (decoded.width * scaleFactor).round().clamp(1, 1 << 30);
+  final int targetHeight =
+      (decoded.height * scaleFactor).round().clamp(1, 1 << 30);
+  final scaled = img.copyResize(
+    decoded,
+    width: targetWidth,
+    height: targetHeight,
+    interpolation: img.Interpolation.linear,
+  );
+  return Uint8List.fromList(img.encodePng(scaled));
 }
 
 class ManifestUpsertResult {

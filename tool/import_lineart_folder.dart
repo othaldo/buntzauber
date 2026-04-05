@@ -45,6 +45,9 @@ void main(List<String> args) async {
   stdout.writeln(
     'Found ${pngFiles.length} PNG file${pngFiles.length == 1 ? '' : 's'} in ${config.importDir}.',
   );
+  if (config.scaleFactor != 1.0) {
+    stdout.writeln('Scaling source PNGs by factor ${config.scaleFactor}.');
+  }
 
   var importedCount = 0;
   for (final file in pngFiles) {
@@ -61,6 +64,7 @@ void main(List<String> args) async {
         outputSvgPath: outputSvgPath,
         outputOverlayPath: outputOverlayPath,
         manifestPath: config.manifestPath,
+        scaleFactor: config.scaleFactor,
         converterConfig: LineArtToSvgConfig(
           threshold: config.threshold,
           alphaThreshold: config.alphaThreshold,
@@ -105,6 +109,7 @@ class _FolderImportConfig {
     required this.importDir,
     required this.outputDir,
     required this.manifestPath,
+    required this.scaleFactor,
     required this.threshold,
     required this.alphaThreshold,
     required this.outlineGrow,
@@ -126,6 +131,7 @@ Options:
   --import-dir <path>         Input folder. Default: assets/import
   --output-dir <path>         Generated assets folder. Default: assets/images
   --manifest <path>           Manifest file. Default: assets/data/coloring_pages.json
+  --scale-factor <double>     Scale PNG before region/overlay generation. Default: 1.0
   --threshold <0-255>         Darker pixels count as outline. Default: 210
   --alpha-threshold <0-255>   Minimum alpha to treat a pixel as visible. Default: 16
   --outline-grow <px>         Grow outline pixels to close AA gaps. Default: 2
@@ -146,6 +152,7 @@ Notes:
   final String importDir;
   final String outputDir;
   final String manifestPath;
+  final double scaleFactor;
   final int threshold;
   final int alphaThreshold;
   final int outlineGrow;
@@ -163,6 +170,7 @@ Notes:
         importDir: 'assets/import',
         outputDir: 'assets/images',
         manifestPath: 'assets/data/coloring_pages.json',
+        scaleFactor: 1.0,
         threshold: 210,
         alphaThreshold: 16,
         outlineGrow: 2,
@@ -178,6 +186,7 @@ Notes:
     var importDir = 'assets/import';
     var outputDir = 'assets/images';
     var manifestPath = 'assets/data/coloring_pages.json';
+    var scaleFactor = 1.0;
     var threshold = 210;
     var alphaThreshold = 16;
     var outlineGrow = 2;
@@ -209,6 +218,8 @@ Notes:
           outputDir = nextValue();
         case '--manifest':
           manifestPath = nextValue();
+        case '--scale-factor':
+          scaleFactor = double.parse(nextValue());
         case '--threshold':
           threshold = int.parse(nextValue());
         case '--alpha-threshold':
@@ -244,6 +255,12 @@ Notes:
       importDir: importDir,
       outputDir: outputDir,
       manifestPath: manifestPath,
+      scaleFactor: switch (scaleFactor) {
+        <= 0 => throw const FormatException(
+            'Scale factor must be greater than 0.',
+          ),
+        _ => scaleFactor,
+      },
       threshold: threshold.clamp(0, 255),
       alphaThreshold: alphaThreshold.clamp(0, 255),
       outlineGrow: outlineGrow < 0 ? 0 : outlineGrow,
