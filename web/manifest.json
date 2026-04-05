@@ -1,0 +1,23 @@
+{
+  "name": "Buntzauber",
+  "short_name": "Buntzauber",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f7f1e6",
+  "theme_color": "#f7f1e6",
+  "description": "Ruhige, kinderfreundliche Ausmal-App mit antippbaren SVG-Flächen.",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

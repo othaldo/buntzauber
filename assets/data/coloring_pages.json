@@ -1,0 +1,25 @@
+[
+  {
+    "id": "blume_auf_der_wiese",
+    "title": "Blume auf der Wiese",
+    "svgAsset": "assets/images/demo_flower_meadow.svg"
+  },
+  {
+    "id": "haus_png",
+    "title": "Haus",
+    "svgAsset": "assets/images/haus_regions.svg",
+    "overlayAsset": "assets/images/haus_overlay.png"
+  },
+  {
+    "id": "kinder_mit_katze",
+    "title": "Kinder Mit Katze",
+    "svgAsset": "assets/images/kinder_mit_katze_regions.svg",
+    "overlayAsset": "assets/images/kinder_mit_katze_overlay.png"
+  },
+  {
+    "id": "dino",
+    "title": "Dino",
+    "svgAsset": "assets/images/dino_regions.svg",
+    "overlayAsset": "assets/images/dino_overlay.png"
+  }
+]
