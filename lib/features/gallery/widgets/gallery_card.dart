@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/models/coloring_page_data.dart';
+import '../../../core/models/coloring_progress_data.dart';
+import '../../coloring/coloring_session_controller.dart';
 import '../../coloring/widgets/coloring_canvas.dart';
 
 class GalleryCard extends StatelessWidget {
@@ -41,7 +43,16 @@ class GalleryCard extends StatelessWidget {
                     child: ColoringCanvas(
                       page: page,
                       fills: const <String, Color>{},
+                      brushStrokes: const <BrushStrokeData>[],
+                      draftBrushStroke: null,
+                      brushSize: 18,
+                      selectedTool: PaintingTool.fill,
                       onRegionTap: null,
+                      onBrushStrokeStart: null,
+                      onBrushStrokeUpdate: null,
+                      onBrushStrokeEnd: null,
+                      onBrushStrokeCancel: null,
+                      interactive: false,
                     ),
                   ),
                 ),

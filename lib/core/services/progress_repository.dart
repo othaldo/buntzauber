@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/coloring_progress_data.dart';
+
 class ProgressRepository {
   static const String _progressKey = 'buntzauber.progress';
   static const String _lastOpenedPageKey = 'buntzauber.last_opened_page';
@@ -12,35 +14,39 @@ class ProgressRepository {
     _preferences ??= await SharedPreferences.getInstance();
   }
 
-  Future<Map<String, Map<String, String>>> loadAllProgress() async {
+  Future<Map<String, ColoringProgressData>> loadAllProgress() async {
     await initialize();
 
     final rawJson = _preferences!.getString(_progressKey);
     if (rawJson == null || rawJson.isEmpty) {
-      return <String, Map<String, String>>{};
+      return <String, ColoringProgressData>{};
     }
 
     final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
     return decoded.map(
-      (pageId, rawFills) => MapEntry(
+      (pageId, rawProgress) => MapEntry(
         pageId,
-        Map<String, String>.from(rawFills as Map<dynamic, dynamic>),
+        ColoringProgressData.fromStorage(rawProgress),
       ),
     );
   }
 
   Future<void> savePageProgress(
     String pageId,
-    Map<String, String> fills,
+    ColoringProgressData progress,
   ) async {
     await initialize();
 
     final allProgress = await loadAllProgress();
-    allProgress[pageId] = fills;
+    allProgress[pageId] = progress;
 
     await _preferences!.setString(
       _progressKey,
-      jsonEncode(allProgress),
+      jsonEncode(
+        allProgress.map(
+          (key, value) => MapEntry(key, value.toStorage()),
+        ),
+      ),
     );
   }
 
