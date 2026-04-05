@@ -53,12 +53,18 @@ class ColoringCanvas extends StatelessWidget {
                   ),
                   size: size,
                 ),
-                if (page.overlayAsset != null)
+                if (page.overlayAsset != null || page.overlayBytes != null)
                   IgnorePointer(
-                    child: Image.asset(
-                      page.overlayAsset!,
-                      fit: BoxFit.contain,
-                    ),
+                    child: page.overlayBytes != null
+                        ? Image.memory(
+                            page.overlayBytes!,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                          )
+                        : Image.asset(
+                            page.overlayAsset!,
+                            fit: BoxFit.contain,
+                          ),
                   ),
               ],
             ),
@@ -100,7 +106,7 @@ class _ColoringCanvasPainter extends CustomPainter {
       canvas.drawPath(region.path, fillPaint);
     }
 
-    if (page.overlayAsset != null) {
+    if (page.overlayAsset != null || page.overlayBytes != null) {
       canvas.restore();
       return;
     }

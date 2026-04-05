@@ -56,7 +56,8 @@ Future<LineArtGalleryImportResult> importLineArtPngIntoGallery(
   }
 
   if (request.outputSvgPath == request.inputPath) {
-    throw const FormatException('Output SVG path must differ from input PNG path.');
+    throw const FormatException(
+        'Output SVG path must differ from input PNG path.');
   }
 
   final bytes = await inputFile.readAsBytes();
@@ -116,7 +117,8 @@ Future<ManifestUpsertResult> upsertColoringPageManifestEntry({
   String? overlayAsset,
 }) async {
   final manifestFile = File(manifestPath);
-  final manifest = jsonDecode(await manifestFile.readAsString()) as List<dynamic>;
+  final manifest =
+      jsonDecode(await manifestFile.readAsString()) as List<dynamic>;
   var targetIndex = -1;
   String effectiveId = id;
   var replaced = false;

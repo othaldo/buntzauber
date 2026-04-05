@@ -10,6 +10,8 @@ enum BorderRegionMode {
   discardLargest,
 }
 
+typedef LineArtTimingCallback = void Function(String label, Duration duration);
+
 class LineArtToSvgConfig {
   const LineArtToSvgConfig({
     this.threshold = 200,
@@ -38,6 +40,36 @@ class LineArtToSvgConfig {
   final bool autoCropToInk;
   final int cropPadding;
   final bool sealCanvasFrame;
+
+  LineArtToSvgConfig copyWith({
+    int? threshold,
+    int? alphaThreshold,
+    int? outlineGrow,
+    int? gapBridgeDistance,
+    int? borderSnapDistance,
+    int? canvasInset,
+    int? minRegionPixels,
+    double? simplifyTolerance,
+    BorderRegionMode? borderRegionMode,
+    bool? autoCropToInk,
+    int? cropPadding,
+    bool? sealCanvasFrame,
+  }) {
+    return LineArtToSvgConfig(
+      threshold: threshold ?? this.threshold,
+      alphaThreshold: alphaThreshold ?? this.alphaThreshold,
+      outlineGrow: outlineGrow ?? this.outlineGrow,
+      gapBridgeDistance: gapBridgeDistance ?? this.gapBridgeDistance,
+      borderSnapDistance: borderSnapDistance ?? this.borderSnapDistance,
+      canvasInset: canvasInset ?? this.canvasInset,
+      minRegionPixels: minRegionPixels ?? this.minRegionPixels,
+      simplifyTolerance: simplifyTolerance ?? this.simplifyTolerance,
+      borderRegionMode: borderRegionMode ?? this.borderRegionMode,
+      autoCropToInk: autoCropToInk ?? this.autoCropToInk,
+      cropPadding: cropPadding ?? this.cropPadding,
+      sealCanvasFrame: sealCanvasFrame ?? this.sealCanvasFrame,
+    );
+  }
 }
 
 class LineArtToSvgResult {
@@ -50,6 +82,54 @@ class LineArtToSvgResult {
   final int regionCount;
 }
 
+img.Image decodeLineArtImage(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) {
+    throw const FormatException('Could not decode input image.');
+  }
+
+  return decoded.convert(numChannels: 4);
+}
+
+img.Image prepareLineArtSourceImage(
+  Uint8List bytes, {
+  int maxDimension = 1400,
+  LineArtTimingCallback? onTiming,
+}) {
+  final decodeStopwatch = Stopwatch()..start();
+  final decoded = decodeLineArtImage(bytes);
+  decodeStopwatch.stop();
+  onTiming?.call('decode image', decodeStopwatch.elapsed);
+
+  final resizeStopwatch = Stopwatch()..start();
+  final resized = _resizeForProcessing(
+    decoded,
+    maxDimension: maxDimension,
+  );
+  resizeStopwatch.stop();
+  onTiming?.call('resize image', resizeStopwatch.elapsed);
+
+  return resized;
+}
+
+img.Image prepareLineArtSourceImageFromImage(
+  img.Image source, {
+  int maxDimension = 1400,
+  LineArtTimingCallback? onTiming,
+}) {
+  onTiming?.call('decode image', Duration.zero);
+
+  final resizeStopwatch = Stopwatch()..start();
+  final resized = _resizeForProcessing(
+    source,
+    maxDimension: maxDimension,
+  );
+  resizeStopwatch.stop();
+  onTiming?.call('resize image', resizeStopwatch.elapsed);
+
+  return resized;
+}
+
 Uint8List createTransparentLineArtOverlayPng(
   Uint8List bytes, {
   int alphaThreshold = 16,
@@ -59,30 +139,52 @@ Uint8List createTransparentLineArtOverlayPng(
   bool autoCropToInk = true,
   int cropPadding = 4,
 }) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) {
-    throw const FormatException('Could not decode input image.');
-  }
+  final overlay = createTransparentLineArtOverlayImage(
+    decodeLineArtImage(bytes),
+    alphaThreshold: alphaThreshold,
+    fadeStartThreshold: fadeStartThreshold,
+    fullInkThreshold: fullInkThreshold,
+    threshold: threshold,
+    autoCropToInk: autoCropToInk,
+    cropPadding: cropPadding,
+  );
 
-  var source = decoded.convert(numChannels: 4);
+  return Uint8List.fromList(img.encodePng(overlay));
+}
+
+img.Image createTransparentLineArtOverlayImage(
+  img.Image source, {
+  int alphaThreshold = 16,
+  int fadeStartThreshold = 232,
+  int fullInkThreshold = 170,
+  int threshold = 200,
+  bool autoCropToInk = true,
+  int cropPadding = 4,
+  LineArtTimingCallback? onTiming,
+}) {
+  var preparedSource = source;
   if (autoCropToInk) {
-    source = _cropToInkBounds(
-      source,
+    final cropStopwatch = Stopwatch()..start();
+    preparedSource = _cropToInkBounds(
+      preparedSource,
       threshold: threshold,
       alphaThreshold: alphaThreshold,
       padding: cropPadding,
     );
+    cropStopwatch.stop();
+    onTiming?.call('crop overlay bounds', cropStopwatch.elapsed);
   }
 
+  final overlayStopwatch = Stopwatch()..start();
   final overlay = img.Image(
-    width: source.width,
-    height: source.height,
+    width: preparedSource.width,
+    height: preparedSource.height,
     numChannels: 4,
   );
 
-  for (var y = 0; y < source.height; y++) {
-    for (var x = 0; x < source.width; x++) {
-      final pixel = source.getPixel(x, y);
+  for (var y = 0; y < preparedSource.height; y++) {
+    for (var x = 0; x < preparedSource.width; x++) {
+      final pixel = preparedSource.getPixel(x, y);
       final inputAlpha = pixel.a.toInt();
       if (inputAlpha < alphaThreshold) {
         overlay.setPixelRgba(x, y, 0, 0, 0, 0);
@@ -104,69 +206,204 @@ Uint8List createTransparentLineArtOverlayPng(
     }
   }
 
-  return Uint8List.fromList(img.encodePng(overlay));
+  overlayStopwatch.stop();
+  onTiming?.call('render overlay', overlayStopwatch.elapsed);
+  return overlay;
+}
+
+Uint8List normalizeLineArtPng(
+  Uint8List bytes, {
+  int threshold = 210,
+  int alphaThreshold = 16,
+  int maxDimension = 1400,
+}) {
+  final normalized = normalizeLineArtImage(
+    prepareLineArtSourceImage(
+      bytes,
+      maxDimension: maxDimension,
+    ),
+    threshold: threshold,
+    alphaThreshold: alphaThreshold,
+  );
+
+  return Uint8List.fromList(img.encodePng(normalized));
+}
+
+img.Image normalizeLineArtImage(
+  img.Image source, {
+  int threshold = 210,
+  int alphaThreshold = 16,
+  LineArtTimingCallback? onTiming,
+}) {
+  final stopwatch = Stopwatch()..start();
+  final normalized = img.Image(
+    width: source.width,
+    height: source.height,
+    numChannels: 4,
+  );
+
+  for (var y = 0; y < source.height; y++) {
+    for (var x = 0; x < source.width; x++) {
+      final pixel = source.getPixel(x, y);
+      final alpha = pixel.a.toInt();
+      if (alpha < alphaThreshold) {
+        normalized.setPixelRgba(x, y, 0, 0, 0, 0);
+        continue;
+      }
+
+      final luminance =
+          (0.299 * pixel.r) + (0.587 * pixel.g) + (0.114 * pixel.b);
+      final isInk = luminance <= threshold;
+      normalized.setPixelRgba(
+        x,
+        y,
+        isInk ? 0 : 255,
+        isInk ? 0 : 255,
+        isInk ? 0 : 255,
+        255,
+      );
+    }
+  }
+
+  stopwatch.stop();
+  onTiming?.call('normalize line art', stopwatch.elapsed);
+  return normalized;
+}
+
+img.Image cropLineArtImage(
+  img.Image source, {
+  required int threshold,
+  required int alphaThreshold,
+  required int cropPadding,
+  LineArtTimingCallback? onTiming,
+  String label = 'crop line art bounds',
+}) {
+  final stopwatch = Stopwatch()..start();
+  final cropped = _cropToInkBounds(
+    source,
+    threshold: threshold,
+    alphaThreshold: alphaThreshold,
+    padding: cropPadding,
+  );
+  stopwatch.stop();
+  onTiming?.call(label, stopwatch.elapsed);
+  return cropped;
+}
+
+img.Image _resizeForProcessing(
+  img.Image source, {
+  required int maxDimension,
+}) {
+  if (maxDimension <= 0) {
+    return source;
+  }
+
+  final longestSide = math.max(source.width, source.height);
+  if (longestSide <= maxDimension) {
+    return source;
+  }
+
+  final scale = maxDimension / longestSide;
+  final targetWidth = math.max(1, (source.width * scale).round());
+  final targetHeight = math.max(1, (source.height * scale).round());
+
+  return img.copyResize(
+    source,
+    width: targetWidth,
+    height: targetHeight,
+    interpolation: img.Interpolation.linear,
+  );
 }
 
 LineArtToSvgResult convertLineArtPng(
   Uint8List bytes, {
   LineArtToSvgConfig config = const LineArtToSvgConfig(),
 }) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) {
-    throw const FormatException('Could not decode input image.');
-  }
+  return convertLineArtImage(
+    decodeLineArtImage(bytes),
+    config: config,
+  );
+}
 
-  var source = decoded.convert(numChannels: 4);
+LineArtToSvgResult convertLineArtImage(
+  img.Image source, {
+  LineArtToSvgConfig config = const LineArtToSvgConfig(),
+  LineArtTimingCallback? onTiming,
+}) {
+  var workingSource = source;
   if (config.autoCropToInk) {
-    source = _cropToInkBounds(
-      source,
+    workingSource = cropLineArtImage(
+      workingSource,
       threshold: config.threshold,
       alphaThreshold: config.alphaThreshold,
-      padding: config.cropPadding,
+      cropPadding: config.cropPadding,
+      onTiming: onTiming,
+      label: 'crop line art bounds',
     );
   }
-  final width = source.width;
-  final height = source.height;
+  final width = workingSource.width;
+  final height = workingSource.height;
 
+  final barrierStopwatch = Stopwatch()..start();
   final barrierMask = _buildBarrierMask(
-    source,
+    workingSource,
     threshold: config.threshold,
     alphaThreshold: config.alphaThreshold,
   );
+  barrierStopwatch.stop();
+  onTiming?.call('build barrier mask', barrierStopwatch.elapsed);
+
+  final closeStopwatch = Stopwatch()..start();
   var workingBarrierMask = _closeMask(
     barrierMask,
     width: width,
     height: height,
     radius: config.outlineGrow,
   );
+  closeStopwatch.stop();
+  onTiming?.call('close mask', closeStopwatch.elapsed);
+
   if (config.gapBridgeDistance > 0) {
+    final bridgeStopwatch = Stopwatch()..start();
     workingBarrierMask = _bridgeNarrowGaps(
       workingBarrierMask,
       width: width,
       height: height,
       maxGap: config.gapBridgeDistance,
     );
+    bridgeStopwatch.stop();
+    onTiming?.call('bridge narrow gaps', bridgeStopwatch.elapsed);
   }
   if (config.borderSnapDistance > 0) {
+    final borderSnapStopwatch = Stopwatch()..start();
     _snapBarrierToSideBorders(
       workingBarrierMask,
       width: width,
       height: height,
       distance: config.borderSnapDistance,
     );
+    borderSnapStopwatch.stop();
+    onTiming?.call('snap border contours', borderSnapStopwatch.elapsed);
   }
   if (config.canvasInset > 0) {
+    final insetStopwatch = Stopwatch()..start();
     _applyCanvasInsetBarrier(
       workingBarrierMask,
       width: width,
       height: height,
       inset: config.canvasInset,
     );
+    insetStopwatch.stop();
+    onTiming?.call('apply canvas inset', insetStopwatch.elapsed);
   }
   if (config.sealCanvasFrame) {
+    final sealStopwatch = Stopwatch()..start();
     _sealFrame(workingBarrierMask, width: width, height: height);
+    sealStopwatch.stop();
+    onTiming?.call('seal canvas frame', sealStopwatch.elapsed);
   }
 
+  final extractStopwatch = Stopwatch()..start();
   var regions = _RegionExtractor(
     width: width,
     height: height,
@@ -174,7 +411,10 @@ LineArtToSvgResult convertLineArtPng(
     minRegionPixels: config.minRegionPixels,
     borderRegionMode: config.borderRegionMode,
   ).extract();
+  extractStopwatch.stop();
+  onTiming?.call('extract regions', extractStopwatch.elapsed);
 
+  final reclaimStopwatch = Stopwatch()..start();
   regions = _reclaimOutlineMargin(
     regions,
     width: width,
@@ -184,7 +424,10 @@ LineArtToSvgResult convertLineArtPng(
     radius: config.outlineGrow,
     canvasInset: config.canvasInset,
   );
+  reclaimStopwatch.stop();
+  onTiming?.call('reclaim outline margin', reclaimStopwatch.elapsed);
 
+  final trimStopwatch = Stopwatch()..start();
   regions = _trimRegionsToCanvasInset(
     regions,
     width: width,
@@ -192,6 +435,8 @@ LineArtToSvgResult convertLineArtPng(
     inset: config.canvasInset,
     minRegionPixels: config.minRegionPixels,
   );
+  trimStopwatch.stop();
+  onTiming?.call('trim canvas inset', trimStopwatch.elapsed);
 
   if (regions.isEmpty) {
     throw const FormatException(
@@ -200,11 +445,14 @@ LineArtToSvgResult convertLineArtPng(
     );
   }
 
+  final svgStopwatch = Stopwatch()..start();
   final svg = _SvgWriter(
     width: width,
     height: height,
     simplifyTolerance: config.simplifyTolerance,
   ).write(regions);
+  svgStopwatch.stop();
+  onTiming?.call('write svg', svgStopwatch.elapsed);
 
   return LineArtToSvgResult(
     svg: svg,
@@ -668,8 +916,16 @@ List<_Region> _reclaimOutlineMargin(
   }
 
   final queue = Queue<_ExpansionNode>();
-  final expandedSets = <Set<int>>[
-    for (final region in regions) Set<int>.from(region.pixelSet),
+  final builders = <_MutableRegion>[
+    for (final region in regions)
+      _MutableRegion(
+        id: region.id,
+        pixels: List<int>.from(region.pixels),
+        minX: region.minX,
+        minY: region.minY,
+        maxX: region.maxX,
+        maxY: region.maxY,
+      ),
   ];
 
   for (var regionIndex = 0; regionIndex < regions.length; regionIndex++) {
@@ -711,7 +967,7 @@ List<_Region> _reclaimOutlineMargin(
       }
 
       owner[neighbor] = current.regionIndex;
-      expandedSets[current.regionIndex].add(neighbor);
+      builders[current.regionIndex].addPixel(neighbor, width: width);
       queue.add(
         _ExpansionNode(
           pixel: neighbor,
@@ -723,12 +979,7 @@ List<_Region> _reclaimOutlineMargin(
   }
 
   return [
-    for (var regionIndex = 0; regionIndex < regions.length; regionIndex++)
-      _rebuildRegion(
-        regions[regionIndex],
-        expandedSets[regionIndex],
-        width: width,
-      ),
+    for (final builder in builders) builder.build(),
   ];
 }
 
@@ -778,7 +1029,12 @@ List<_Region> _trimRegionsToCanvasInset(
 
   final trimmed = <_Region>[];
   for (final region in regions) {
-    final pixels = <int>{};
+    final pixels = <int>[];
+    var minX = 1 << 30;
+    var minY = 1 << 30;
+    var maxX = -1;
+    var maxY = -1;
+
     for (final pixel in region.pixels) {
       final x = pixel % width;
       final y = pixel ~/ width;
@@ -786,6 +1042,10 @@ List<_Region> _trimRegionsToCanvasInset(
         continue;
       }
       pixels.add(pixel);
+      minX = math.min(minX, x);
+      minY = math.min(minY, y);
+      maxX = math.max(maxX, x);
+      maxY = math.max(maxY, y);
     }
 
     if (pixels.length < minRegionPixels) {
@@ -793,46 +1053,18 @@ List<_Region> _trimRegionsToCanvasInset(
     }
 
     trimmed.add(
-      _rebuildRegion(
-        region,
-        pixels,
-        width: width,
+      _Region(
+        id: region.id,
+        pixels: pixels,
+        minX: minX,
+        minY: minY,
+        maxX: maxX,
+        maxY: maxY,
       ),
     );
   }
 
   return trimmed;
-}
-
-_Region _rebuildRegion(
-  _Region region,
-  Set<int> pixels, {
-  required int width,
-}) {
-  var minX = 1 << 30;
-  var minY = 1 << 30;
-  var maxX = -1;
-  var maxY = -1;
-
-  for (final pixel in pixels) {
-    final x = pixel % width;
-    final y = pixel ~/ width;
-    minX = math.min(minX, x);
-    minY = math.min(minY, y);
-    maxX = math.max(maxX, x);
-    maxY = math.max(maxY, y);
-  }
-
-  final pixelList = pixels.toList()..sort();
-  return _Region(
-    id: region.id,
-    pixels: pixelList,
-    pixelSet: pixels,
-    minX: minX,
-    minY: minY,
-    maxX: maxX,
-    maxY: maxY,
-  );
 }
 
 Iterable<int> _neighbors4Static(int x, int y, int width, int height) sync* {
@@ -927,7 +1159,6 @@ class _RegionExtractor {
         candidates.add(
           _RegionCandidate(
             pixels: pixels,
-            pixelSet: pixels.toSet(),
             minX: minX,
             minY: minY,
             maxX: maxX,
@@ -944,7 +1175,6 @@ class _RegionExtractor {
         _Region(
           id: 'region_${index + 1}',
           pixels: filtered[index].pixels,
-          pixelSet: filtered[index].pixelSet,
           minX: filtered[index].minX,
           minY: filtered[index].minY,
           maxX: filtered[index].maxX,
@@ -996,7 +1226,6 @@ class _RegionExtractor {
 class _RegionCandidate {
   const _RegionCandidate({
     required this.pixels,
-    required this.pixelSet,
     required this.minX,
     required this.minY,
     required this.maxX,
@@ -1005,7 +1234,6 @@ class _RegionCandidate {
   });
 
   final List<int> pixels;
-  final Set<int> pixelSet;
   final int minX;
   final int minY;
   final int maxX;
@@ -1014,15 +1242,15 @@ class _RegionCandidate {
 }
 
 class _Region {
-  const _Region({
+  _Region({
     required this.id,
     required this.pixels,
-    required this.pixelSet,
+    Set<int>? pixelSet,
     required this.minX,
     required this.minY,
     required this.maxX,
     required this.maxY,
-  });
+  }) : pixelSet = pixelSet ?? pixels.toSet();
 
   final String id;
   final List<int> pixels;
@@ -1031,6 +1259,45 @@ class _Region {
   final int minY;
   final int maxX;
   final int maxY;
+}
+
+class _MutableRegion {
+  _MutableRegion({
+    required this.id,
+    required this.pixels,
+    required this.minX,
+    required this.minY,
+    required this.maxX,
+    required this.maxY,
+  });
+
+  final String id;
+  final List<int> pixels;
+  int minX;
+  int minY;
+  int maxX;
+  int maxY;
+
+  void addPixel(int pixel, {required int width}) {
+    pixels.add(pixel);
+    final x = pixel % width;
+    final y = pixel ~/ width;
+    minX = math.min(minX, x);
+    minY = math.min(minY, y);
+    maxX = math.max(maxX, x);
+    maxY = math.max(maxY, y);
+  }
+
+  _Region build() {
+    return _Region(
+      id: id,
+      pixels: pixels,
+      minX: minX,
+      minY: minY,
+      maxX: maxX,
+      maxY: maxY,
+    );
+  }
 }
 
 class _SvgWriter {

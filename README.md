@@ -12,6 +12,7 @@ Der MVP ist bewusst klein gehalten:
 - Undo
 - Reset
 - lokales Speichern im Browser
+- eigene Bilder lokal importieren
 
 Es gibt kein Backend, keine Werbung, kein Tracking und keine Accounts.
 
@@ -96,6 +97,16 @@ Stattdessen:
 - danach wird genau diese Region eingefärbt
 
 Die Fortschritte werden mit `shared_preferences` lokal im Browser gespeichert.
+
+Zusätzlich koennen jetzt eigene Bilder direkt in der Web-App importiert werden:
+
+- PNG oder JPG auswaehlen
+- Namen vergeben
+- das Bild wird lokal in Schwarz-Weiss-Lineart umgewandelt
+- danach mit dem selben Regionen-Konverter verarbeitet
+- das Motiv erscheint in der Galerie unter `Eigene Bilder`
+
+Die importierten Bilder bleiben lokal im Browser dieses Geraets und werden nicht hochgeladen.
 
 ## Demo-Motiv
 

@@ -1,13 +1,33 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:path_drawing/path_drawing.dart';
 import 'package:xml/xml.dart';
 
+import '../import/lineart_to_svg_converter.dart';
+import '../import/platform_image_preprocessor.dart';
 import '../models/coloring_page_data.dart';
+import '../models/imported_coloring_page_record.dart';
 
 class ColoringPageRepository {
+  static const int importedPageMaxDimension = 1800;
+  static const int importedPageBrowserPreprocessMaxDimension =
+      importedPageMaxDimension;
+  static const LineArtToSvgConfig importedPageConfig = LineArtToSvgConfig(
+    threshold: 210,
+    alphaThreshold: 16,
+    outlineGrow: 2,
+    gapBridgeDistance: 0,
+    borderSnapDistance: 0,
+    canvasInset: 2,
+    minRegionPixels: 200,
+    simplifyTolerance: 0.75,
+    borderRegionMode: BorderRegionMode.keep,
+  );
+
   Future<List<ColoringPageData>> loadPages() async {
     final manifestText =
         await rootBundle.loadString('assets/data/coloring_pages.json');
@@ -16,7 +36,8 @@ class ColoringPageRepository {
     final pages = <ColoringPageData>[];
 
     for (final rawEntry in manifestList) {
-      final entry = Map<String, dynamic>.from(rawEntry as Map<dynamic, dynamic>);
+      final entry =
+          Map<String, dynamic>.from(rawEntry as Map<dynamic, dynamic>);
       pages.add(
         await _parsePage(
           id: entry['id'] as String,
@@ -30,22 +51,191 @@ class ColoringPageRepository {
     return pages;
   }
 
+  Future<List<ColoringPageData>> buildImportedPages(
+    List<ImportedColoringPageRecord> records,
+  ) async {
+    final pages = <ColoringPageData>[];
+
+    for (final record in records) {
+      try {
+        pages.add(
+          await createImportedPage(
+            id: record.id,
+            title: record.title,
+            sourceImageBytes: base64Decode(record.normalizedImageBase64),
+            normalizeInput: false,
+          ),
+        );
+      } on Object {
+        continue;
+      }
+    }
+
+    return pages;
+  }
+
+  Future<ImportedColoringPageBuildResult> createImportedPageFromSource({
+    required String id,
+    required String title,
+    required Uint8List sourceImageBytes,
+    LineArtTimingCallback? onTiming,
+  }) async {
+    final totalStopwatch = Stopwatch()..start();
+    try {
+      final platformPrepared = await preprocessImportImageForPlatform(
+        sourceImageBytes,
+        maxDimension: importedPageBrowserPreprocessMaxDimension,
+        onTiming: onTiming,
+      );
+      final preparedImage = platformPrepared.decodedImage != null
+          ? prepareLineArtSourceImageFromImage(
+              platformPrepared.decodedImage!,
+              maxDimension: importedPageMaxDimension,
+              onTiming: onTiming,
+            )
+          : prepareLineArtSourceImage(
+              platformPrepared.sourceBytes!,
+              maxDimension: importedPageMaxDimension,
+              onTiming: onTiming,
+            );
+      await Future<void>.delayed(Duration.zero);
+      final normalizedImage = normalizeLineArtImage(
+        preparedImage,
+        threshold: importedPageConfig.threshold,
+        alphaThreshold: importedPageConfig.alphaThreshold,
+        onTiming: onTiming,
+      );
+      final normalizedEncodeStopwatch = Stopwatch()..start();
+      final normalizedImageBytes = Uint8List.fromList(
+        img.encodePng(normalizedImage),
+      );
+      normalizedEncodeStopwatch.stop();
+      onTiming?.call(
+          'encode normalized png', normalizedEncodeStopwatch.elapsed);
+
+      await Future<void>.delayed(Duration.zero);
+      final page = await createImportedPageFromImage(
+        id: id,
+        title: title,
+        normalizedImage: normalizedImage,
+        onTiming: onTiming,
+      );
+      totalStopwatch.stop();
+      onTiming?.call('total import pipeline', totalStopwatch.elapsed);
+
+      return ImportedColoringPageBuildResult(
+        page: page,
+        normalizedImageBytes: normalizedImageBytes,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[Buntzauber Import][fallback] web preprocess path failed: $error',
+      );
+      debugPrintStack(stackTrace: stackTrace);
+      rethrow;
+    }
+  }
+
+  Future<ColoringPageData> createImportedPage({
+    required String id,
+    required String title,
+    required Uint8List sourceImageBytes,
+    bool normalizeInput = true,
+  }) async {
+    final preparedImage = normalizeInput
+        ? normalizeLineArtImage(
+            prepareLineArtSourceImage(
+              sourceImageBytes,
+              maxDimension: importedPageMaxDimension,
+            ),
+            threshold: importedPageConfig.threshold,
+            alphaThreshold: importedPageConfig.alphaThreshold,
+          )
+        : prepareLineArtSourceImage(
+            sourceImageBytes,
+            maxDimension: importedPageMaxDimension,
+          );
+
+    return createImportedPageFromImage(
+      id: id,
+      title: title,
+      normalizedImage: preparedImage,
+    );
+  }
+
+  Future<ColoringPageData> createImportedPageFromImage({
+    required String id,
+    required String title,
+    required img.Image normalizedImage,
+    LineArtTimingCallback? onTiming,
+  }) async {
+    final croppedImage = cropLineArtImage(
+      normalizedImage,
+      threshold: importedPageConfig.threshold,
+      alphaThreshold: importedPageConfig.alphaThreshold,
+      cropPadding: importedPageConfig.cropPadding,
+      onTiming: onTiming,
+      label: 'crop shared bounds',
+    );
+    final uncroppedConfig = importedPageConfig.copyWith(autoCropToInk: false);
+
+    await Future<void>.delayed(Duration.zero);
+    final svgResult = convertLineArtImage(
+      croppedImage,
+      config: uncroppedConfig,
+      onTiming: onTiming,
+    );
+    await Future<void>.delayed(Duration.zero);
+    final overlayEncodeStopwatch = Stopwatch()..start();
+    final overlayBytes = Uint8List.fromList(
+      img.encodePng(
+        createTransparentLineArtOverlayImage(
+          croppedImage,
+          threshold: uncroppedConfig.threshold,
+          alphaThreshold: uncroppedConfig.alphaThreshold,
+          autoCropToInk: false,
+        ),
+      ),
+    );
+    overlayEncodeStopwatch.stop();
+    onTiming?.call('encode overlay png', overlayEncodeStopwatch.elapsed);
+
+    await Future<void>.delayed(Duration.zero);
+    final parseStopwatch = Stopwatch()..start();
+    final page = await _parsePage(
+      id: id,
+      title: title,
+      svgText: svgResult.svg,
+      overlayBytes: overlayBytes,
+      isImported: true,
+      sourceLabel: 'imported image "$title"',
+    );
+    parseStopwatch.stop();
+    onTiming?.call('parse generated svg', parseStopwatch.elapsed);
+    return page;
+  }
+
   Future<ColoringPageData> _parsePage({
     required String id,
     required String title,
-    required String svgAsset,
-    required String? overlayAsset,
+    String? svgAsset,
+    String? svgText,
+    String? overlayAsset,
+    Uint8List? overlayBytes,
+    bool isImported = false,
+    String? sourceLabel,
   }) async {
-    final svgText = await rootBundle.loadString(svgAsset);
-    final document = XmlDocument.parse(svgText);
+    final resolvedSvgText = svgText ?? await rootBundle.loadString(svgAsset!);
+    final document = XmlDocument.parse(resolvedSvgText);
     final svg = document.rootElement;
+    final assetOrLabel = sourceLabel ?? svgAsset ?? id;
     final viewBox = _parseViewBox(svg.getAttribute('viewBox'));
     final regionGroup = _findSemanticGroup(svg, 'regions');
     final outlineGroup = _findSemanticGroup(svg, 'outlines');
     final hasGroupedSchema = regionGroup != null;
     final hasExplicitRoles = svg.descendants.whereType<XmlElement>().any(
-      (element) => _resolveExplicitRole(element) != _SvgElementRole.ignored,
-    );
+          (element) => _resolveExplicitRole(element) != _SvgElementRole.ignored,
+        );
 
     final regions = <RegionData>[];
     final outlinePaths = <Path>[];
@@ -54,7 +244,7 @@ class ColoringPageRepository {
     if (hasGroupedSchema) {
       _collectRegions(
         group: regionGroup,
-        svgAsset: svgAsset,
+        svgAsset: assetOrLabel,
         regions: regions,
         seenRegionIds: seenRegionIds,
       );
@@ -87,12 +277,14 @@ class ColoringPageRepository {
           final regionId = node.getAttribute('id');
           if (regionId == null || regionId.trim().isEmpty) {
             throw StateError(
-              'Region element without id found in $svgAsset. '
+              'Region element without id found in $assetOrLabel. '
               'Every region needs an id.',
             );
           }
           if (!seenRegionIds.add(regionId)) {
-            throw StateError('Duplicate region id "$regionId" found in $svgAsset.');
+            throw StateError(
+              'Duplicate region id "$regionId" found in $assetOrLabel.',
+            );
           }
           regions.add(
             RegionData(
@@ -109,8 +301,8 @@ class ColoringPageRepository {
     if (regions.isEmpty) {
       throw StateError(
         hasGroupedSchema
-            ? 'No region shapes found inside the "regions" group in $svgAsset.'
-            : 'No region shapes found in $svgAsset. '
+            ? 'No region shapes found inside the "regions" group in $assetOrLabel.'
+            : 'No region shapes found in $assetOrLabel. '
                 'Use a Buntzauber SVG with a "regions" group or '
                 'provide white-filled fallback regions.',
       );
@@ -120,10 +312,13 @@ class ColoringPageRepository {
       id: id,
       title: title,
       svgAsset: svgAsset,
+      svgText: resolvedSvgText,
       overlayAsset: overlayAsset,
+      overlayBytes: overlayBytes,
       viewBox: viewBox,
       regions: regions,
       outlinePaths: outlinePaths,
+      isImported: isImported,
     );
   }
 
@@ -291,11 +486,8 @@ class ColoringPageRepository {
       throw const FormatException('SVG viewBox missing.');
     }
 
-    final values = rawViewBox
-        .trim()
-        .split(RegExp(r'[\s,]+'))
-        .map(double.parse)
-        .toList();
+    final values =
+        rawViewBox.trim().split(RegExp(r'[\s,]+')).map(double.parse).toList();
 
     if (values.length != 4) {
       throw FormatException('Invalid SVG viewBox: $rawViewBox');
@@ -328,7 +520,8 @@ class ColoringPageRepository {
       }
 
       final groupId = element.getAttribute('id')?.trim().toLowerCase();
-      final role = element.getAttribute('data-buntzauber')?.trim().toLowerCase();
+      final role =
+          element.getAttribute('data-buntzauber')?.trim().toLowerCase();
       if (groupId == name || role == name) {
         return element;
       }
@@ -399,7 +592,8 @@ class ColoringPageRepository {
   }
 
   String? _normalizedFill(XmlElement element) {
-    final fill = element.getAttribute('fill') ?? _extractStyleProperty(element, 'fill');
+    final fill =
+        element.getAttribute('fill') ?? _extractStyleProperty(element, 'fill');
     return fill?.trim().toLowerCase();
   }
 
@@ -432,6 +626,16 @@ class ColoringPageRepository {
         fill == 'rgba(255,255,255,1)' ||
         fill == 'rgba(255, 255, 255, 1)';
   }
+}
+
+class ImportedColoringPageBuildResult {
+  const ImportedColoringPageBuildResult({
+    required this.page,
+    required this.normalizedImageBytes,
+  });
+
+  final ColoringPageData page;
+  final Uint8List normalizedImageBytes;
 }
 
 enum _SvgElementRole {

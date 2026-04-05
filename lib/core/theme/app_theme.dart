@@ -75,7 +75,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppPalette.accent,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(56),
+          minimumSize: const Size(0, 56),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
           ),
@@ -88,7 +88,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppPalette.ink,
-          minimumSize: const Size.fromHeight(56),
+          minimumSize: const Size(0, 56),
           side: const BorderSide(
             color: Color(0xFFD8C6B2),
           ),
