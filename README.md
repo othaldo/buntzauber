@@ -281,15 +281,47 @@ Wenn du mehrere neue Motive gesammelt importieren willst:
 2. Dann einmal ausführen:
 
 ```bash
-dart run tool/import_lineart_folder.dart
+dart run tool/import_lineart_folder.dart --scale-factor 2.0
 ```
 
 Dabei gilt:
 
 - Dateiname wird zur Galerie-ID
 - Dateiname wird automatisch in einen Titel umgewandelt
+- `--scale-factor` vergrößert das PNG vor der Erzeugung von Regionen und Overlay
 - erzeugte Dateien landen in `assets/images/`
 - `assets/data/coloring_pages.json` wird aktualisiert
+
+## Lokale Import UI
+
+Zusätzlich gibt es jetzt eine kleine lokale Import-Oberfläche neben der eigentlichen App.
+
+Schnellstart vom Repo-Root aus:
+
+```bash
+dart run tool/import_ui_server.dart
+```
+
+Dann im Browser öffnen:
+
+```text
+http://127.0.0.1:8787
+```
+
+Kurzablauf:
+
+1. PNGs nach `assets/import/` legen
+2. `dart run tool/import_ui_server.dart` starten
+3. `http://127.0.0.1:8787` öffnen
+4. Bilder auswählen, `scale-factor` setzen, importieren
+
+Die Import-UI:
+
+- liest alle PNGs aus `assets/import/`
+- zeigt Vorschaubilder und Mehrfachauswahl
+- erlaubt einen gemeinsamen `scale-factor`
+- importiert nur die ausgewählten Bilder
+- nutzt intern denselben Import-Workflow wie das CLI-Tool
 
 Gut geeignet für:
 

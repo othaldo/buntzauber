@@ -6,6 +6,20 @@ Lege neue Lineart-PNGs in diesen Ordner und starte dann:
 dart run tool/import_lineart_folder.dart
 ```
 
+Oder mit der lokalen Import-Oberfläche vom Repo-Root aus:
+
+```bash
+dart run tool/import_ui_server.dart
+```
+
+Danach im Browser `http://127.0.0.1:8787` öffnen.
+
+Kurzablauf:
+
+1. PNGs in diesen Ordner legen
+2. `dart run tool/import_ui_server.dart` starten
+3. Im Browser Bilder auswählen und importieren
+
 Der Importer:
 
 - liest alle `*.png` in `assets/import/`

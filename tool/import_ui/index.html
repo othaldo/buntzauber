@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Buntzauber Import UI</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Lokales Werkzeug</p>
+          <h1>Buntzauber Import UI</h1>
+          <p class="hero-text">
+            PNGs aus <code>assets/import/</code> auswählen, Vorschau prüfen und
+            mit einem gemeinsamen Skalierungsfaktor importieren.
+          </p>
+        </div>
+        <div class="hero-card">
+          <div class="hero-stat">
+            <span class="hero-stat-label">Import-Ordner</span>
+            <strong id="import-dir">assets/import</strong>
+          </div>
+          <div class="hero-stat">
+            <span class="hero-stat-label">Manifest</span>
+            <strong id="manifest-path">assets/data/coloring_pages.json</strong>
+          </div>
+        </div>
+      </header>
+
+      <main class="layout">
+        <section class="panel controls-panel">
+          <div class="panel-head">
+            <h2>Import</h2>
+            <button id="refresh-button" class="ghost-button" type="button">
+              Neu laden
+            </button>
+          </div>
+
+          <label class="field">
+            <span>Skalierungsfaktor</span>
+            <input
+              id="scale-factor"
+              type="number"
+              min="0.1"
+              step="0.1"
+              value="1.0"
+            />
+          </label>
+
+          <div class="selection-bar">
+            <button id="select-all-button" class="ghost-button" type="button">
+              Alle
+            </button>
+            <button id="clear-button" class="ghost-button" type="button">
+              Keine
+            </button>
+            <div class="selection-copy">
+              <strong id="selected-count">0</strong>
+              <span>ausgewählt</span>
+            </div>
+          </div>
+
+          <button id="import-button" class="primary-button" type="button">
+            Auswahl importieren
+          </button>
+
+          <p id="status-line" class="status-line">
+            Lade Dateien aus dem Import-Ordner...
+          </p>
+        </section>
+
+        <section class="panel files-panel">
+          <div class="panel-head">
+            <h2>Dateien</h2>
+            <span id="file-count" class="pill">0 PNGs</span>
+          </div>
+          <div id="files-grid" class="files-grid"></div>
+        </section>
+
+        <section class="panel results-panel">
+          <div class="panel-head">
+            <h2>Ergebnisse</h2>
+            <span id="result-summary" class="pill muted">Noch kein Import</span>
+          </div>
+          <div id="results-list" class="results-list empty-state">
+            Noch keine Ergebnisse.
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <template id="file-card-template">
+      <label class="file-card">
+        <input class="file-checkbox" type="checkbox" />
+        <div class="preview-frame">
+          <img class="preview-image" alt="" loading="lazy" />
+        </div>
+        <div class="file-meta">
+          <div class="file-main">
+            <strong class="file-name"></strong>
+            <span class="file-title"></span>
+          </div>
+          <div class="file-badges">
+            <span class="badge badge-neutral file-size"></span>
+            <span class="badge badge-accent imported-badge" hidden>
+              Bereits im Manifest
+            </span>
+          </div>
+          <code class="file-id"></code>
+        </div>
+      </label>
+    </template>
+
+    <template id="result-item-template">
+      <article class="result-item">
+        <div class="result-header">
+          <strong class="result-name"></strong>
+          <span class="badge result-status"></span>
+        </div>
+        <p class="result-message"></p>
+      </article>
+    </template>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
