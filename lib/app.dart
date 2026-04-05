@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/models/coloring_page_data.dart';
+import 'core/models/coloring_progress_data.dart';
 import 'core/services/coloring_page_repository.dart';
 import 'core/services/progress_repository.dart';
 import 'core/theme/app_theme.dart';
@@ -25,7 +26,8 @@ class _BuntzauberAppState extends State<BuntzauberApp> {
   late Future<_AppBootstrapData> _bootstrapFuture;
 
   List<ColoringPageData> _pages = const [];
-  Map<String, Map<String, String>> _savedProgress = <String, Map<String, String>>{};
+  Map<String, ColoringProgressData> _savedProgress =
+      <String, ColoringProgressData>{};
   String? _lastOpenedPageId;
   AppView _currentView = AppView.home;
   ColoringPageData? _selectedPage;
@@ -83,10 +85,14 @@ class _BuntzauberAppState extends State<BuntzauberApp> {
 
     final sessionController = ColoringSessionController(
       page: page,
-      initialFills: _savedProgress[page.id] ?? const <String, String>{},
-      onProgressChanged: (fills) {
-        _savedProgress[page.id] = fills;
-        _progressRepository.savePageProgress(page.id, fills);
+      initialFills:
+          _savedProgress[page.id]?.regionFills ?? const <String, String>{},
+      initialBrushStrokes:
+          _savedProgress[page.id]?.brushStrokes ??
+          const <BrushStrokeData>[],
+      onProgressChanged: (progress) {
+        _savedProgress[page.id] = progress;
+        _progressRepository.savePageProgress(page.id, progress);
       },
     );
 
@@ -266,6 +272,6 @@ class _AppBootstrapData {
   });
 
   final List<ColoringPageData> pages;
-  final Map<String, Map<String, String>> progress;
+  final Map<String, ColoringProgressData> progress;
   final String? lastOpenedPageId;
 }

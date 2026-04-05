@@ -9,6 +9,8 @@ Der MVP ist bewusst klein gehalten:
 - 1 Demo-Motiv
 - 20 Farben
 - Tap-to-fill auf definierten SVG-Regionen
+- Zoom und Pan in der Ausmalansicht
+- freie Pinsel-Ebene über den SVG-Flächen
 - Undo
 - Reset
 - lokales Speichern im Browser
@@ -348,6 +350,8 @@ Der aktuelle MVP deckt ab:
 - Galerie mit dem Demo-Motiv
 - Ausmalansicht mit 8 Farben
 - Tap-to-fill per SVG-Region
+- Zoom und Pan für kleine Flächen
+- freies Malen als zusätzliche Brush-Layer
 - Undo
 - Reset
 - lokales Wiederherstellen nach Reload

@@ -196,7 +196,7 @@ Future<ManifestUpsertResult> upsertColoringPageManifestEntry({
     'id': effectiveId,
     'title': title,
     'svgAsset': svgAsset,
-    if (overlayAsset != null) 'overlayAsset': overlayAsset,
+    'overlayAsset': ?overlayAsset,
   };
 
   final dedupedManifest = <dynamic>[];
